@@ -48,7 +48,7 @@ function limpiarPatente(raw: string): string {
 }
 
 function esPatenteChilena(patente: string): boolean {
-  // Patentes chilenas: 4 letras + 2 dígitos (ej. PTGG94) o 2 letras + 4 dígitos (ej. JL1963)
+  // Patentes chilenas: 4 letras + 2 dígitos (ej. PTGG94, HKFS56) o 2 letras + 4 dígitos (ej. JL1963)
   return /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(patente);
 }
 
@@ -110,7 +110,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
 
   const todosLosPares = [
     ...sinTimbre.matchAll(
-      /\b([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/gi
+      /(?:^|[^A-Z0-9])([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})(?=$|[^A-Z0-9])/gi
     ),
   ];
 
@@ -127,7 +127,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   // Respaldo si solo viene una patente o vienen con etiqueta
   if (!patenteCamion) {
     const camionMatch = sinTimbre.match(
-      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/i
+      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})(?=$|[^A-Z0-9])/i
     );
     if (camionMatch) {
       const pCam = limpiarPatente(camionMatch[1]);
@@ -137,7 +137,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
 
   if (!patenteCarro) {
     const carroMatch = sinTimbre.match(
-      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/i
+      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})(?=$|[^A-Z0-9])/i
     );
     if (carroMatch) {
       const pCar = limpiarPatente(carroMatch[1]);
