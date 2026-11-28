@@ -104,13 +104,13 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   );
   const hora = horaMatch ? `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}` : '';
 
-  // 5. Patente camión y patente carro: busca TODOS los pares A/B o A-B y toma el que corresponda a patentes válidas
+  // 5. Patente camión y patente carro (ej. "HKFS56 - JJ9854", "PTGG94 / PXJF13", "DLKP42 - PWYB83")
   let patenteCamion = '';
   let patenteCarro = '';
 
   const todosLosPares = [
     ...sinTimbre.matchAll(
-      /(?:^|[^A-Z0-9])([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})(?=$|[^A-Z0-9])/gi
+      /([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})/gi
     ),
   ];
 
@@ -124,10 +124,27 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     }
   }
 
-  // Respaldo si solo viene una patente o vienen con etiqueta
+  // Respaldo: busca patentes chilenas sueltas en la zona de Observaciones / ORIGINAL / Patente / RUT Transp.
+  if (!patenteCamion || !patenteCarro) {
+    const zonaChoferMatch = sinTimbre.match(
+      /(?:Observaciones|ORIGINAL|Patente\s*:|RUT\s*Transp\.:)([\s\S]{0,180})/i
+    );
+    if (zonaChoferMatch) {
+      const candidatos = [
+        ...zonaChoferMatch[1].matchAll(/\b([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/gi),
+      ]
+        .map((m) => limpiarPatente(m[1]))
+        .filter((p) => esPatenteChilena(p));
+
+      if (!patenteCamion && candidatos[0]) patenteCamion = candidatos[0];
+      if (!patenteCarro && candidatos[1]) patenteCarro = candidatos[1];
+    }
+  }
+
+  // Respaldo por etiqueta explícita
   if (!patenteCamion) {
     const camionMatch = sinTimbre.match(
-      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})(?=$|[^A-Z0-9])/i
+      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})/i
     );
     if (camionMatch) {
       const pCam = limpiarPatente(camionMatch[1]);
@@ -137,7 +154,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
 
   if (!patenteCarro) {
     const carroMatch = sinTimbre.match(
-      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})(?=$|[^A-Z0-9])/i
+      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})/i
     );
     if (carroMatch) {
       const pCar = limpiarPatente(carroMatch[1]);
