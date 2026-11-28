@@ -48,7 +48,6 @@ function limpiarPatente(raw: string): string {
 }
 
 function esPatenteChilena(patente: string): boolean {
-  // Patentes chilenas: 4 letras + 2 dígitos (ej. HKFS56, PTGG94) o 2 letras + 4 dígitos (ej. JJ9854, JL1963)
   return /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(patente);
 }
 
@@ -104,48 +103,46 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   );
   const hora = horaMatch ? `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}` : '';
 
-  // 5. Patentes (camión y carro)
+  // 5. Patentes camión y carro
   let patenteCamion = '';
   let patenteCarro = '';
   const patronPatente = '(?:[A-Z]{4}\\s*-?\\s*[A-Z0-9]{2}|[A-Z]{2}\\s*-?\\s*[A-Z0-9]{4})';
 
-  const paresMatch = [
-    ...sinTimbre.matchAll(new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})`, 'gi')),
-  ];
-  for (const m of paresMatch) {
-    const p1 = limpiarPatente(m[1]);
-    const p2 = limpiarPatente(m[2]);
-    if (esPatenteChilena(p1) && esPatenteChilena(p2)) {
-      patenteCamion = p1;
-      patenteCarro = p2;
-      break;
-    }
+  const parMatch = sinTimbre.match(
+    new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})`, 'i')
+  );
+  if (parMatch) {
+    const p1 = limpiarPatente(parMatch[1]);
+    const p2 = limpiarPatente(parMatch[2]);
+    if (esPatenteChilena(p1)) patenteCamion = p1;
+    if (esPatenteChilena(p2)) patenteCarro = p2;
   }
 
   if (!patenteCamion || !patenteCarro) {
-    const candidatos = [...sinTimbre.matchAll(new RegExp(`\\b(${patronPatente})\\b`, 'gi'))]
+    const sueltas = [...sinTimbre.matchAll(new RegExp(`(${patronPatente})`, 'gi'))]
       .map((m) => limpiarPatente(m[1]))
       .filter((p) => esPatenteChilena(p));
-    if (!patenteCamion && candidatos[0]) patenteCamion = candidatos[0];
-    if (!patenteCarro && candidatos[1]) patenteCarro = candidatos[1];
+    if (!patenteCamion && sueltas[0]) patenteCamion = sueltas[0];
+    if (!patenteCarro && sueltas[1]) patenteCarro = sueltas[1];
   }
 
-  // 6. Nombre del chofer (busca nombre en mayúsculas seguido de RUT XX.XXX.XXX-X en la zona de despacho/ORIGINAL)
+  // 6. Nombre del chofer (busca nombre antes de RUT XX.XXX.XXX-X excluyendo direcciones/ciudades/empresas)
   let nombreChofer = '';
-  const choferMatches = [
+  const choferCandidates = [
     ...sinTimbre.matchAll(
-      /\b([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,3})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/g
+      /([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,3})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]/g
     ),
   ];
-  for (const m of choferMatches) {
-    const candidato = limpiarNombreChofer(m[1]);
+
+  for (const m of choferCandidates) {
+    const limpio = limpiarNombreChofer(m[1]);
     if (
-      candidato &&
-      !/EXPORTADORA|INVERSIONES|AGROBERRIES|HIGUERA|ORIENTE|SANTIAGO|VALPARAISO|PARRAL|MARIQUINA|RECINTO|PORTUARIO|ADUANA|CHILE|FRUTAS|HORTALIZAS/i.test(
-        candidato
+      limpio &&
+      !/EXPORTADORA|INVERSIONES|AGROBERRIES|HIGUERA|ORIENTE|SANTIAGO|VALPARAISO|PARRAL|MARIQUINA|RECINTO|PORTUARIO|ADUANA|CHILE|FRUTAS|HORTALIZAS|INTERIOR|VITACURA|LAS CONDES/i.test(
+        limpio
       )
     ) {
-      nombreChofer = candidato;
+      nombreChofer = limpio;
       break;
     }
   }
@@ -165,7 +162,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   if (destino) {
     const despuesDestino = sinTimbre.match(
       new RegExp(
-        `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\bQ[A-Z0-9]{7,12}\\b|\\b\\d{6,}\\b))`,
+        `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\bQ[A-Z0-9]{7,12}\\b|\\b\\d{6,}\\b|$))`,
         'i'
       )
     );
