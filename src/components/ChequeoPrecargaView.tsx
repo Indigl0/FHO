@@ -86,16 +86,19 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
 
   // 2. Número de guía
   const guiaMatch =
-    sinTimbre.match(/\bN[°ºo.]\s*(\d{4,8})\b/i) ||
     sinTimbre.match(/\bGU[IÍ]A\s*(?:DE\s*DESPACHO)?\s*(?:ELECTR[OÓ]NICA)?\s*N[°ºo.]?\s*(\d{4,8})\b/i) ||
+    sinTimbre.match(/\bN[°ºo.]\s*(\d{4,8})\b/i) ||
     fileName.match(/(\d{4,8})/);
   const numeroGuia = guiaMatch ? guiaMatch[1] : '';
 
-  // 3. Fecha de la guía (excluye "19-06-2026" del encabezado del formato)
+  // 3. Fecha de la guía (prioriza "FECHA: DD-MM-YYYY" y evita fechas del encabezado del formato)
+  const fechaEtiquetaMatch = sinTimbre.match(/\bFECHA\s*:?\s*(\d{2}[-/]\d{2}[-/]\d{4})\b/i);
   const fechasEncontradas = [...sinTimbre.matchAll(/\b(\d{2}[-/]\d{2}[-/]\d{4})\b/g)]
     .map((m) => m[1].replace(/\//g, '-'))
     .filter((f) => f !== '19-06-2026');
-  const fecha = fechasEncontradas[0] || '';
+  const fecha = fechaEtiquetaMatch
+    ? fechaEtiquetaMatch[1].replace(/\//g, '-')
+    : fechasEncontradas[0] || '';
 
   // 4. Hora (si viene explícita en el texto)
   const horaMatch = sinTimbre.match(
@@ -103,19 +106,32 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   );
   const hora = horaMatch ? `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}` : '';
 
-  // 5. Patentes camión y carro
+  // 5. Patentes camión y carro (prioriza "Patente: XXXX99 - YY9999")
   let patenteCamion = '';
   let patenteCarro = '';
   const patronPatente = '(?:[A-Z]{4}\\s*-?\\s*[A-Z0-9]{2}|[A-Z]{2}\\s*-?\\s*[A-Z0-9]{4})';
 
-  const parMatch = sinTimbre.match(
-    new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})`, 'i')
+  const patenteLineaMatch = sinTimbre.match(
+    new RegExp(`\\bPatente\\s*:?\\s*(${patronPatente})(?:\\s*(?:\\/|-)\\s*(${patronPatente}))?`, 'i')
   );
-  if (parMatch) {
-    const p1 = limpiarPatente(parMatch[1]);
-    const p2 = limpiarPatente(parMatch[2]);
+
+  if (patenteLineaMatch) {
+    const p1 = limpiarPatente(patenteLineaMatch[1]);
+    const p2 = patenteLineaMatch[2] ? limpiarPatente(patenteLineaMatch[2]) : '';
     if (esPatenteChilena(p1)) patenteCamion = p1;
-    if (esPatenteChilena(p2)) patenteCarro = p2;
+    if (p2 && esPatenteChilena(p2)) patenteCarro = p2;
+  }
+
+  if (!patenteCamion || !patenteCarro) {
+    const parMatch = sinTimbre.match(
+      new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})`, 'i')
+    );
+    if (parMatch) {
+      const p1 = limpiarPatente(parMatch[1]);
+      const p2 = limpiarPatente(parMatch[2]);
+      if (!patenteCamion && esPatenteChilena(p1)) patenteCamion = p1;
+      if (!patenteCarro && esPatenteChilena(p2)) patenteCarro = p2;
+    }
   }
 
   if (!patenteCamion || !patenteCarro) {
@@ -126,40 +142,63 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     if (!patenteCarro && sueltas[1]) patenteCarro = sueltas[1];
   }
 
-  // 6. Nombre del chofer (busca nombre antes de RUT XX.XXX.XXX-X excluyendo direcciones/ciudades/empresas)
+  // 6. Nombre del chofer (prioriza "Nombre Transp.: ..." y luego respaldo antes de RUT)
   let nombreChofer = '';
-  const choferCandidates = [
-    ...sinTimbre.matchAll(
-      /([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,3})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]/g
-    ),
-  ];
+  const transpMatch = sinTimbre.match(
+    /\bNombre\s+Transp\.?\s*:?\s*([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})(?=\s+(?:SON\s*:|Observaciones|DUS|RUT|Timbre|Folio|$))/i
+  );
 
-  for (const m of choferCandidates) {
-    const limpio = limpiarNombreChofer(m[1]);
-    if (
-      limpio &&
-      !/EXPORTADORA|INVERSIONES|AGROBERRIES|HIGUERA|ORIENTE|SANTIAGO|VALPARAISO|PARRAL|MARIQUINA|RECINTO|PORTUARIO|ADUANA|CHILE|FRUTAS|HORTALIZAS|INTERIOR|VITACURA|LAS CONDES/i.test(
-        limpio
-      )
-    ) {
-      nombreChofer = limpio;
-      break;
+  if (transpMatch) {
+    nombreChofer = limpiarNombreChofer(transpMatch[1]);
+  }
+
+  if (!nombreChofer) {
+    const choferCandidates = [
+      ...sinTimbre.matchAll(
+        /([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,3})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]/g
+      ),
+    ];
+
+    for (const m of choferCandidates) {
+      const limpio = limpiarNombreChofer(m[1]);
+      if (
+        limpio &&
+        !/EXPORTADORA|INVERSIONES|AGROBERRIES|HIGUERA|ORIENTE|SANTIAGO|VALPARAISO|PARRAL|MARIQUINA|RECINTO|PORTUARIO|ADUANA|CHILE|FRUTAS|HORTALIZAS|INTERIOR|VITACURA|LAS CONDES/i.test(
+          limpio
+        )
+      ) {
+        nombreChofer = limpio;
+        break;
+      }
     }
   }
 
-  // 7. Destino y Compañía de Transporte (Nave)
+  // 7. Destino y Compañía de Transporte / Nave
   let destino = '';
   let companiaTransporte = '';
 
-  const destinosConocidos =
-    'LOS ANGELES|PORT HUENEME|NEW YORK|HONG KONG|PHILADELPHIA|ROTTERDAM|SHANGHAI|BUSAN|TOKYO|SAN ANTONIO|VALPARAISO|MIAMI|HOUSTON|SAVANNAH|OAKLAND|LONG BEACH';
+  const puertoDestinoMatch = sinTimbre.match(
+    /\bPuerto\s+de\s+Destino\s*:?\s*([A-ZÁÉÍÓÚÑ\s]{2,35}?)(?=\s+(?:Nave\s*:|Consignatario\s*:|Numero\s+de\s+Conten[td]or|Sello|Reserva|Termografo|Referencia|$))/i
+  );
 
-  const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
-  if (destinoMatch) {
-    destino = limpiarDestino(destinoMatch[1].toUpperCase());
+  if (puertoDestinoMatch) {
+    destino = limpiarDestino(puertoDestinoMatch[1].trim());
+  } else {
+    const destinosConocidos =
+      'LOS ANGELES|PORT HUENEME|NEW YORK|HONG KONG|PHILADELPHIA|ROTTERDAM|SHANGHAI|BUSAN|TOKYO|SAN ANTONIO|VALPARAISO|MIAMI|HOUSTON|SAVANNAH|OAKLAND|LONG BEACH';
+    const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
+    if (destinoMatch) {
+      destino = limpiarDestino(destinoMatch[1].toUpperCase());
+    }
   }
 
-  if (destino) {
+  const naveMatch = sinTimbre.match(
+    /\bNave\s*:?\s*([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\s\-/.]{1,40}?)(?=\s+(?:Numero\s+de\s+Conten[td]or|N[°º]?\s*Contenedor|Sello|Reserva|Termografo|Referencia|Puerto\s+de\s+Destino|Consignatario|$))/i
+  );
+
+  if (naveMatch) {
+    companiaTransporte = limpiarCompaniaTransporte(naveMatch[1].trim());
+  } else if (destino) {
     const despuesDestino = sinTimbre.match(
       new RegExp(
         `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\bQ[A-Z0-9]{7,12}\\b|\\b\\d{6,}\\b|$))`,
