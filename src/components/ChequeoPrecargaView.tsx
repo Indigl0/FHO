@@ -104,27 +104,33 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   );
   const hora = horaMatch ? `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}` : '';
 
-  // 5. Patente camión y patente carro
+  // 5. Patentes y Nombre del chofer anclados al bloque de transporte ("HKFS56 - JJ9854 ORIGINAL MAURICIO SOTO 8797790-0")
   let patenteCamion = '';
   let patenteCarro = '';
+  let nombreChofer = '';
 
   const patronPatente = '(?:[A-Z]{4}\\s*-?\\s*[A-Z0-9]{2}|[A-Z]{2}\\s*-?\\s*[A-Z0-9]{4})';
 
-  const parAntesOriginalMatch = sinTimbre.match(
-    new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})\\s+ORIGINAL\\b`, 'i')
+  const bloqueTransporteMatch = sinTimbre.match(
+    new RegExp(
+      `(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})\\s+ORIGINAL\\s+([A-ZÁÉÍÓÚÑ]{2,}(?:\\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\\s+\\d{1,2}\\.?\\d{3}\\.?\\d{3}-[\\dkK]`,
+      'i'
+    )
   );
-  if (parAntesOriginalMatch) {
-    const p1 = limpiarPatente(parAntesOriginalMatch[1]);
-    const p2 = limpiarPatente(parAntesOriginalMatch[2]);
+
+  if (bloqueTransporteMatch) {
+    const p1 = limpiarPatente(bloqueTransporteMatch[1]);
+    const p2 = limpiarPatente(bloqueTransporteMatch[2]);
     if (esPatenteChilena(p1)) patenteCamion = p1;
     if (esPatenteChilena(p2)) patenteCarro = p2;
+    nombreChofer = limpiarNombreChofer(bloqueTransporteMatch[3]);
   }
 
+  // Respaldo de patentes si no venía pegado a ORIGINAL
   if (!patenteCamion || !patenteCarro) {
     const todosLosPares = [
       ...sinTimbre.matchAll(new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})`, 'gi')),
     ];
-
     for (const match of todosLosPares) {
       const p1 = limpiarPatente(match[1]);
       const p2 = limpiarPatente(match[2]);
@@ -136,77 +142,50 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     }
   }
 
-  if (!patenteCamion || !patenteCarro) {
-    const zonaChoferMatch = sinTimbre.match(
-      /(?:Observaciones|ORIGINAL|Patente\s*:|RUT\s*Transp\.:)([\s\S]{0,200})/i
+  // Respaldo de chofer si no coincidió el bloque completo
+  if (!nombreChofer) {
+    const choferMatch = sinTimbre.match(
+      /\bORIGINAL\s+([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/i
     );
-    if (zonaChoferMatch) {
-      const candidatos = [...zonaChoferMatch[1].matchAll(new RegExp(`\\b(${patronPatente})\\b`, 'gi'))]
-        .map((m) => limpiarPatente(m[1]))
-        .filter((p) => esPatenteChilena(p));
-
-      if (!patenteCamion && candidatos[0]) patenteCamion = candidatos[0];
-      if (!patenteCarro && candidatos[1]) patenteCarro = candidatos[1];
+    if (choferMatch) {
+      nombreChofer = limpiarNombreChofer(choferMatch[1]);
     }
   }
 
-  if (!patenteCamion) {
-    const camionMatch = sinTimbre.match(
-      new RegExp(`\\bPatente(?:\\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\\s*:?\\s*(${patronPatente})`, 'i')
-    );
-    if (camionMatch) {
-      const pCam = limpiarPatente(camionMatch[1]);
-      if (esPatenteChilena(pCam)) patenteCamion = pCam;
-    }
-  }
-
-  if (!patenteCarro) {
-    const carroMatch = sinTimbre.match(
-      new RegExp(`\\bPatente\\s+(?:Carro|Semi[\\s-]?remolque|Rampla|Acoplado)\\s*:?\\s*(${patronPatente})`, 'i')
-    );
-    if (carroMatch) {
-      const pCar = limpiarPatente(carroMatch[1]);
-      if (esPatenteChilena(pCar)) patenteCarro = pCar;
-    }
-  }
-
-  // 6. Nombre del chofer (prioriza el bloque junto a ORIGINAL / RUT / Patente: RUT Transp.)
-  let nombreChofer = '';
-  const choferJuntoOriginalMatch = sinTimbre.match(
-    /\bORIGINAL\s+([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/i
-  );
-  if (choferJuntoOriginalMatch) {
-    nombreChofer = limpiarNombreChofer(choferJuntoOriginalMatch[1]);
-  } else {
-    const choferPatenteTranspMatch = sinTimbre.match(
-      /([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+Patente:\s*RUT\s*Transp\.:/i
-    );
-    if (choferPatenteTranspMatch) {
-      nombreChofer = limpiarNombreChofer(choferPatenteTranspMatch[1]);
-    }
-  }
-
-  // 7. Destino y Compañía de Transporte (Nave)
+  // 6. Destino y Compañía de Transporte (Nave)
   let destino = '';
   let companiaTransporte = '';
 
   const destinosConocidos =
     'LOS ANGELES|PORT HUENEME|NEW YORK|HONG KONG|PHILADELPHIA|ROTTERDAM|SHANGHAI|BUSAN|TOKYO|SAN ANTONIO|VALPARAISO|MIAMI|HOUSTON|SAVANNAH|OAKLAND|LONG BEACH';
 
-  const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
-  if (destinoMatch) {
-    destino = limpiarDestino(destinoMatch[1].toUpperCase());
-  }
+  // Busca primero tras "LOS PRECIOS SON REFERENCIALES"
+  const zonaExportMatch = sinTimbre.match(
+    new RegExp(
+      `LOS PRECIOS SON REFERENCIALES[\\s\\S]{0,220}?\\b(${destinosConocidos})\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b))`,
+      'i'
+    )
+  );
 
-  if (destino) {
-    const naveMatch = sinTimbre.match(
-      new RegExp(
-        `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b))`,
-        'i'
-      )
-    );
-    if (naveMatch) {
-      companiaTransporte = limpiarCompaniaTransporte(naveMatch[1]);
+  if (zonaExportMatch) {
+    destino = limpiarDestino(zonaExportMatch[1].toUpperCase());
+    companiaTransporte = limpiarCompaniaTransporte(zonaExportMatch[2]);
+  } else {
+    const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
+    if (destinoMatch) {
+      destino = limpiarDestino(destinoMatch[1].toUpperCase());
+    }
+
+    if (destino) {
+      const naveMatch = sinTimbre.match(
+        new RegExp(
+          `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b))`,
+          'i'
+        )
+      );
+      if (naveMatch) {
+        companiaTransporte = limpiarCompaniaTransporte(naveMatch[1]);
+      }
     }
   }
 
