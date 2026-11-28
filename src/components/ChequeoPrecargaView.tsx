@@ -37,22 +37,29 @@ function emptyChequeo(partial?: Partial<GuiaChequeoData>): GuiaChequeoData {
 function limpiarNombreChofer(raw: string): string {
   return raw
     .replace(/\bORIGINAL\b/gi, '')
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
     .replace(/^[:.\-\s]+|[:.\-\s]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
+function limpiarPatente(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+}
+
+function esPatenteChilena(patente: string): boolean {
+  // Patentes chilenas: 4 letras + 2 dígitos (ej. PTGG94) o 2 letras + 4 dígitos (ej. JL1963)
+  return /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(patente);
+}
+
 function limpiarCompaniaTransporte(raw: string): string {
   return raw
-    // Elimina códigos de contenedor (ej. MWCU 587041-0, HLBU933055-4, MSDU1234567)
     .replace(/\b[A-Z]{4}\s*\d{6,7}(?:-\d)?\b/gi, '')
-    // Elimina sellos tipo ML-CL6739068
     .replace(/\bML-[A-Z0-9-]+\b/gi, '')
-    // Elimina códigos de termógrafos
-    .replace(/\bQ\d{5,7}\s+G\d[A-Z0-9]{6,10}\b/gi, '')
-    // Corta desde cualquier etiqueta o campo posterior que no pertenece a la nave
+    .replace(/\bQ[A-Z0-9]{7,12}\b/gi, '')
+    .replace(/\b\d{3}-\d{7,8}\b/g, '')
     .replace(
-      /\b(?:Numero\s+de\s+Conten[td]or|N[°º]?\s*Contenedor|Sello\s+Naviera|Sello\s+USDA-APHIS|Reserva|Termografo|Referencia|Otro\s+Tramo|Patente(?:\s+Carro)?|RUT|Folio|Timbre)\b.*$/i,
+      /\b(?:Numero\s+de\s+Conten[td]or|N[°º]?\s*Contenedor|Sello\s+Naviera|Sello\s+USDA-APHIS|Reserva|Termografo|Referencia|Otro\s+Tramo|Patente(?:\s+Carro)?|RUT|Folio|Timbre|ORIGINAL|SON\s*:|TOTAL\s*\$)\b.*$/i,
       ''
     )
     .replace(/^[:.\-\s]+|[:.\-\s]+$/g, '')
@@ -63,7 +70,7 @@ function limpiarCompaniaTransporte(raw: string): string {
 function limpiarDestino(raw: string): string {
   return raw
     .replace(
-      /\b(?:Nave|Numero\s+de\s+Conten[td]or|N[°º]?\s*Contenedor|Sello\s+Naviera|Sello\s+USDA-APHIS|Reserva|Termografo|Referencia|Otro\s+Tramo|Patente(?:\s+Carro)?)\b.*$/i,
+      /\b(?:Nave|Numero\s+de\s+Conten[td]or|N[°º]?\s*Contenedor|Sello\s+Naviera|Sello\s+USDA-APHIS|Reserva|Termografo|Referencia|Otro\s+Tramo|Patente(?:\s+Carro)?|ORIGINAL)\b.*$/i,
       ''
     )
     .replace(/^[:.\-\s]+|[:.\-\s]+$/g, '')
@@ -72,139 +79,133 @@ function limpiarDestino(raw: string): string {
 }
 
 function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
-  const normalized = rawText.replace(/\s+/g, ' ').trim();
+  // 1. Limpia bloques largos del timbre PDF417 y normaliza espacios
+  const sinTimbre = rawText
+    .replace(/[HE]{10,}[A-Z0-9\s]{60,}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-  // 1. Número de guía ("Nº 25663" / "GUÍA_25584")
+  // 2. Número de guía
   const guiaMatch =
-    normalized.match(/\bN[°ºo.]\s*(\d{4,8})\b/i) ||
-    normalized.match(/\bGU[IÍ]A\s*(?:DE\s*DESPACHO)?\s*(?:ELECTR[OÓ]NICA)?\s*N[°ºo.]?\s*(\d{4,8})\b/i) ||
+    sinTimbre.match(/\bN[°ºo.]\s*(\d{4,8})\b/i) ||
+    sinTimbre.match(/\bGU[IÍ]A\s*(?:DE\s*DESPACHO)?\s*(?:ELECTR[OÓ]NICA)?\s*N[°ºo.]?\s*(\d{4,8})\b/i) ||
     fileName.match(/(\d{4,8})/);
   const numeroGuia = guiaMatch ? guiaMatch[1] : '';
 
-  // 2. Fecha ("23-11-2026" / "18-11-2026")
-  const fechaMatch = normalized.match(/\b(\d{2}[-/]\d{2}[-/]\d{4})\b/);
-  const fecha = fechaMatch ? fechaMatch[1].replace(/\//g, '-') : '';
+  // 3. Fecha de la guía (excluye "19-06-2026" del encabezado del formato)
+  const fechasEncontradas = [...sinTimbre.matchAll(/\b(\d{2}[-/]\d{2}[-/]\d{4})\b/g)]
+    .map((m) => m[1].replace(/\//g, '-'))
+    .filter((f) => f !== '19-06-2026');
+  const fecha = fechasEncontradas[0] || '';
 
-  // 3. Hora (si viene en formato hh:mm)
-  const horaMatch = normalized.match(/\bHora\s*:?\s*(\d{1,2}:\d{2}(?::\d{2})?)\b/i);
-  const hora = horaMatch ? horaMatch[1] : '';
+  // 4. Hora (si viene explícita en el texto)
+  const horaMatch = sinTimbre.match(
+    /\bHora(?:\s+de\s+(?:salida|llegada|emisi[oó]n|carga))?\s*:?\s*([01]?\d|2[0-3]):([0-5]\d)\b/i
+  );
+  const hora = horaMatch ? `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}` : '';
 
-  // 4. Patente camión y patente carro
+  // 5. Patente camión y patente carro: busca TODOS los pares A/B o A-B y toma el que corresponda a patentes válidas
   let patenteCamion = '';
   let patenteCarro = '';
-  const dosPatentesMatch = normalized.match(
-    /\b([A-Z]{2,4}-?\d{2,4})\s*\/\s*([A-Z]{2,4}-?\d{2,4})\b/
-  );
-  if (dosPatentesMatch) {
-    patenteCamion = dosPatentesMatch[1].toUpperCase();
-    patenteCarro = dosPatentesMatch[2].toUpperCase();
-  } else {
-    const patenteCarroEtiqueta = normalized.match(
-      /\bPatente\s+Carro\s*:?\s*([A-Z]{2,4}-?\d{2,4})\b/i
-    );
-    const patenteCamionEtiqueta = normalized.match(
-      /\bPatente(?:\s+Cami[oó]n)?\s*:?\s*([A-Z]{2,4}-?\d{2,4})\b/i
-    );
 
-    if (patenteCamionEtiqueta || patenteCarroEtiqueta) {
-      patenteCamion = (patenteCamionEtiqueta?.[1] || '').toUpperCase();
-      patenteCarro = (patenteCarroEtiqueta?.[1] || '').toUpperCase();
-    } else {
-      const etiquetaPatenteMatch = normalized.match(
-        /\bPatente(?:s)?\s*(?:Cami[oó]n\s*\/?\s*Carro)?\s*:?\s*([A-Z0-9-]{4,9})(?:\s*(?:\/|-)\s*([A-Z0-9-]{4,9}))?\b/i
-      );
-      if (etiquetaPatenteMatch) {
-        patenteCamion = etiquetaPatenteMatch[1].toUpperCase();
-        patenteCarro = (etiquetaPatenteMatch[2] || '').toUpperCase();
-      }
+  const todosLosPares = [
+    ...sinTimbre.matchAll(
+      /\b([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/gi
+    ),
+  ];
+
+  for (const match of todosLosPares) {
+    const p1 = limpiarPatente(match[1]);
+    const p2 = limpiarPatente(match[2]);
+    if (esPatenteChilena(p1) && esPatenteChilena(p2)) {
+      patenteCamion = p1;
+      patenteCarro = p2;
+      break;
     }
   }
 
-  // 5. Nombre del chofer
-  let nombreChofer = '';
-  const otroTramoMatch = normalized.match(
-    /\bOtro\s+Tramo\s*:?\s*([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})(?=\s+(?:Patente(?:\s+Carro)?|RUT|Folio|Timbre|Total|NETO|IVA|\d{1,2}\.?\d{3}|$))/i
-  );
-  if (otroTramoMatch) {
-    nombreChofer = limpiarNombreChofer(otroTramoMatch[1]);
+  // Respaldo si solo viene una patente o vienen con etiqueta
+  if (!patenteCamion) {
+    const camionMatch = sinTimbre.match(
+      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/i
+    );
+    if (camionMatch) {
+      const pCam = limpiarPatente(camionMatch[1]);
+      if (esPatenteChilena(pCam)) patenteCamion = pCam;
+    }
   }
 
-  if (!nombreChofer) {
-    const choferAntesRutMatch = normalized.match(
-      /\b([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,5})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+Patente:/
+  if (!patenteCarro) {
+    const carroMatch = sinTimbre.match(
+      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/i
+    );
+    if (carroMatch) {
+      const pCar = limpiarPatente(carroMatch[1]);
+      if (esPatenteChilena(pCar)) patenteCarro = pCar;
+    }
+  }
+
+  // 6. Nombre del chofer
+  let nombreChofer = '';
+  const choferBloqueMatch = sinTimbre.match(
+    /(?:\bORIGINAL\b\s+)?([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4}(?:\s*\([^)]+\))?)\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+Patente:\s*RUT\s*Transp\.:/i
+  );
+  if (choferBloqueMatch) {
+    nombreChofer = limpiarNombreChofer(choferBloqueMatch[1]);
+  } else {
+    const choferAntesRutMatch = sinTimbre.match(
+      /\b([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+(?:Patente:|ORIGINAL)/i
     );
     if (choferAntesRutMatch) {
       nombreChofer = limpiarNombreChofer(choferAntesRutMatch[1]);
-    } else {
-      const choferAntesBloqueTranspMatch = normalized.match(
-        /\b([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,5})\s+(?:\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+)?Patente:\s*RUT\s*Transp\.:/i
-      );
-      if (choferAntesBloqueTranspMatch) {
-        nombreChofer = limpiarNombreChofer(choferAntesBloqueTranspMatch[1]);
-      } else {
-        const choferEtiquetaMatch = normalized.match(
-          /(?:Nombre\s*Transp\.?|Chofer)\s*:?\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ\s.]{2,45}?)(?=\s+(?:RUT\s*Transp|Patente|SON:|Observaciones|Timbre|Folio|FECHA|PAIS|Celular|\d{2}[-/]\d{2}[-/]\d{4}|$))/i
-        );
-        if (choferEtiquetaMatch) {
-          nombreChofer = limpiarNombreChofer(choferEtiquetaMatch[1]);
-        }
-      }
     }
   }
 
-  // 6. Destino y Compañía de Transporte (Nave)
+  // 7. Destino y Compañía de Transporte (Nave)
   let destino = '';
   let companiaTransporte = '';
 
-  const puertoDestinoEtiquetaMatch = normalized.match(
-    /Puerto\s+de\s+Destino\s*:?\s*([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ\s\-]{1,40}?)(?=\s+(?:Nave\s*:?|Numero\s+de\s+Conten[td]or\s*:?|Sello\s+Naviera\s*:?|Reserva\s*:?|$))/i
-  );
-  if (puertoDestinoEtiquetaMatch) {
-    destino = limpiarDestino(puertoDestinoEtiquetaMatch[1]);
-  }
+  const destinosConocidos =
+    'LOS ANGELES|PORT HUENEME|NEW YORK|HONG KONG|PHILADELPHIA|ROTTERDAM|SHANGHAI|BUSAN|TOKYO|SAN ANTONIO|VALPARAISO|MIAMI|HOUSTON|SAVANNAH|OAKLAND|LONG BEACH';
 
-  const naveConNombreMatch = normalized.match(
-    /\b((?:MAERSK|COSCO(?:\s+SHIPPING)?|MSC|CMA\s+CGM|HAPAG(?:-LLOYD)?|EVERGREEN|ONE|YANG\s+MING|PIL|ZIM)\s+[A-Z0-9ÁÉÍÓÚÑ\-_.\/]+(?:\s+[A-Z0-9ÁÉÍÓÚÑ\-_.\/]+){0,3}?)(?=\s+(?:Numero\s+de\s+Conten[td]or|N[°º]?\s*Contenedor|Sello|Reserva|Termografo|ML-[A-Z0-9-]+|[A-Z]{4}\s*\d{6,7}|$))/i
+  const bloqueExportMatch = sinTimbre.match(
+    new RegExp(
+      `LOS PRECIOS SON REFERENCIALES\\s+[\\d.,]+\\s+[\\d.,]+\\s+[A-Z0-9ÁÉÍÓÚÑ\\s.&-]+?\\s+(${destinosConocidos})\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)\\s+(?=[A-Z]{4}\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b)`,
+      'i'
+    )
   );
 
-  if (naveConNombreMatch) {
-    companiaTransporte = limpiarCompaniaTransporte(naveConNombreMatch[1]);
-  } else {
-    const naveEtiquetaMatch = normalized.match(
-      /\bNave\s*:?\s*([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\s\-_.\/]{1,50}?)(?=\s+(?:Numero\s+de\s+Conten[td]or\s*:?|N[°º]?\s*Contenedor\s*:?|Sello\s+Naviera\s*:?|Sello\s+USDA-APHIS\s*:?|Reserva\s*:?|Termografo\s*:?|Referencia\s*:?|Otro\s+Tramo\s*:?|Patente\s*:?|ML-[A-Z0-9-]+|[A-Z]{4}\s*\d{6,7}|$))/i
-    );
-    if (naveEtiquetaMatch) {
-      companiaTransporte = limpiarCompaniaTransporte(naveEtiquetaMatch[1]);
-    }
+  if (bloqueExportMatch) {
+    destino = limpiarDestino(bloqueExportMatch[1]);
+    companiaTransporte = limpiarCompaniaTransporte(bloqueExportMatch[2]);
   }
 
   if (!destino) {
-    const destinoConocidoMatch = normalized.match(
-      /\b(PHILADELPHIA|ROTTERDAM|LOS ANGELES|NEW YORK|SHANGHAI|BUSAN|TOKYO|HONG KONG)\b/i
-    );
-    if (destinoConocidoMatch) {
-      destino = destinoConocidoMatch[1].toUpperCase();
+    const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
+    if (destinoMatch) {
+      destino = destinoMatch[1].toUpperCase();
     }
   }
 
-  if (!destino || !companiaTransporte) {
-    const filaConPuertoMatch = normalized.match(
-      /LOS PRECIOS SON REFERENCIALES\s+[\d.]+\s+[\d.]+\s+(?:[A-Z0-9ÁÉÍÓÚÑ.&-]+\s+){1,5}?(PORT\s+[A-ZÁÉÍÓÚÑ]+(?:\s+[A-ZÁÉÍÓÚÑ]+)?)\s+([A-Z0-9ÁÉÍÓÚÑ]+(?:\s+[A-Z0-9ÁÉÍÓÚÑ]+){0,3}?)\s+(?=[A-Z]{4}\d{6,7}-\d|[A-Z]{4}\d{7}|ML-[A-Z0-9]+|\d{6,})/i
+  if (!companiaTransporte && destino) {
+    const despuesDestinoMatch = sinTimbre.match(
+      new RegExp(
+        `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b))`,
+        'i'
+      )
     );
-
-    if (filaConPuertoMatch) {
-      if (!destino) destino = limpiarDestino(filaConPuertoMatch[1]);
-      if (!companiaTransporte) companiaTransporte = limpiarCompaniaTransporte(filaConPuertoMatch[2]);
-    } else {
-      const bloqueExportMatch = normalized.match(
-        /LOS PRECIOS SON REFERENCIALES\s+[\d.]+\s+[\d.]+\s+[A-Z0-9ÁÉÍÓÚÑ\s.&-]+?\s+(PHILADELPHIA|ROTTERDAM|[A-ZÁÉÍÓÚÑ]{4,25})\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\s-]{2,35}?)\s+(?:MWCU|MSDU|[A-Z]{4}\d{7}|FX\d+|EBKG|\d{6,})/
-      );
-
-      if (bloqueExportMatch) {
-        if (!destino) destino = limpiarDestino(bloqueExportMatch[1]);
-        if (!companiaTransporte) companiaTransporte = limpiarCompaniaTransporte(bloqueExportMatch[2]);
-      }
+    if (despuesDestinoMatch) {
+      companiaTransporte = limpiarCompaniaTransporte(despuesDestinoMatch[1]);
     }
+  }
+
+  // Evita duplicar el nombre del chofer en compañía de transporte
+  if (
+    companiaTransporte &&
+    nombreChofer &&
+    companiaTransporte.toUpperCase() === nombreChofer.toUpperCase()
+  ) {
+    companiaTransporte = '';
   }
 
   return emptyChequeo({
@@ -227,10 +228,28 @@ async function extractTextFromPdf(file: File): Promise<string> {
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
     const content = await page.getTextContent();
-    const strings = content.items
-      .map((item: any) => ('str' in item ? item.str : ''))
-      .join(' ');
-    fullText += `\n${strings}`;
+
+    const items = content.items.filter((item: any) => 'str' in item && item.str.trim() !== '');
+    items.sort((a: any, b: any) => {
+      const yDiff = Math.abs(b.transform[5] - a.transform[5]);
+      if (yDiff > 4) return b.transform[5] - a.transform[5];
+      return a.transform[4] - b.transform[4];
+    });
+
+    let pageText = '';
+    let prevY: number | null = null;
+    for (const item of items as any[]) {
+      const y = item.transform[5];
+      if (prevY !== null && Math.abs(y - prevY) > 4) {
+        pageText += '\n';
+      } else if (pageText.length > 0 && !pageText.endsWith('\n')) {
+        pageText += ' ';
+      }
+      pageText += item.str;
+      prevY = y;
+    }
+
+    fullText += `\n${pageText}`;
   }
 
   console.log('TEXTO DEL PDF:', fullText);
