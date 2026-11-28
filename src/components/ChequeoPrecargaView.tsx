@@ -48,7 +48,7 @@ function limpiarPatente(raw: string): string {
 }
 
 function esPatenteChilena(patente: string): boolean {
-  // Patentes chilenas: 4 letras + 2 dígitos (ej. PTGG94, HKFS56) o 2 letras + 4 dígitos (ej. JL1963)
+  // Patentes chilenas: 4 letras + 2 dígitos (ej. HKFS56, PTGG94) o 2 letras + 4 dígitos (ej. JJ9854, JL1963)
   return /^(?:[A-Z]{4}\d{2}|[A-Z]{2}\d{4})$/.test(patente);
 }
 
@@ -104,13 +104,15 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   );
   const hora = horaMatch ? `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}` : '';
 
-  // 5. Patente camión y patente carro (ej. "HKFS56 - JJ9854", "PTGG94 / PXJF13", "DLKP42 - PWYB83")
+  // 5. Patente camión y patente carro (soporta 4 letras + 2 dígitos y 2 letras + 4 dígitos)
   let patenteCamion = '';
   let patenteCarro = '';
 
+  const patronPatente = '(?:[A-Z]{4}\\s*-?\\s*[A-Z0-9]{2}|[A-Z]{2}\\s*-?\\s*[A-Z0-9]{4})';
+
   const todosLosPares = [
     ...sinTimbre.matchAll(
-      /([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})/gi
+      new RegExp(`(?:^|[^A-Z0-9])(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})(?=$|[^A-Z0-9])`, 'gi')
     ),
   ];
 
@@ -131,7 +133,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     );
     if (zonaChoferMatch) {
       const candidatos = [
-        ...zonaChoferMatch[1].matchAll(/\b([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})\b/gi),
+        ...zonaChoferMatch[1].matchAll(new RegExp(`\\b(${patronPatente})\\b`, 'gi')),
       ]
         .map((m) => limpiarPatente(m[1]))
         .filter((p) => esPatenteChilena(p));
@@ -144,7 +146,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   // Respaldo por etiqueta explícita
   if (!patenteCamion) {
     const camionMatch = sinTimbre.match(
-      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})/i
+      new RegExp(`\\bPatente(?:\\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\\s*:?\\s*(${patronPatente})`, 'i')
     );
     if (camionMatch) {
       const pCam = limpiarPatente(camionMatch[1]);
@@ -154,7 +156,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
 
   if (!patenteCarro) {
     const carroMatch = sinTimbre.match(
-      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*-?\s*[A-Z0-9]{2,4})/i
+      new RegExp(`\\bPatente\\s+(?:Carro|Semi[\\s-]?remolque|Rampla|Acoplado)\\s*:?\\s*(${patronPatente})`, 'i')
     );
     if (carroMatch) {
       const pCar = limpiarPatente(carroMatch[1]);
