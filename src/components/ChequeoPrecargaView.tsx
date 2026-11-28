@@ -108,9 +108,10 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   let patenteCamion = '';
   let patenteCarro = '';
 
-  // Busca primero par de patentes antes de ORIGINAL o RUT del chofer (ej. "HKFS56 - JJ9854 ORIGINAL")
+  const patronPatente = '(?:[A-Z]{4}\\s*-?\\s*[A-Z0-9]{2}|[A-Z]{2}\\s*-?\\s*[A-Z0-9]{4})';
+
   const parAntesOriginalMatch = sinTimbre.match(
-    /([A-Z]{2,4}\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*[A-Z0-9]{2,4})\s+ORIGINAL\b/i
+    new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})\\s+ORIGINAL\\b`, 'i')
   );
   if (parAntesOriginalMatch) {
     const p1 = limpiarPatente(parAntesOriginalMatch[1]);
@@ -119,10 +120,9 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     if (esPatenteChilena(p2)) patenteCarro = p2;
   }
 
-  // Respaldo: cualquier par de patentes chilenas separadas por "/" o "-"
   if (!patenteCamion || !patenteCarro) {
     const todosLosPares = [
-      ...sinTimbre.matchAll(/([A-Z]{2,4}\s*[A-Z0-9]{2,4})\s*(?:\/|-)\s*([A-Z]{2,4}\s*[A-Z0-9]{2,4})/gi),
+      ...sinTimbre.matchAll(new RegExp(`(${patronPatente})\\s*(?:\\/|-)\\s*(${patronPatente})`, 'gi')),
     ];
 
     for (const match of todosLosPares) {
@@ -136,14 +136,13 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     }
   }
 
-  // Respaldo: patentes chilenas sueltas en la zona de Observaciones / ORIGINAL / Patente / RUT Transp.
   if (!patenteCamion || !patenteCarro) {
     const zonaChoferMatch = sinTimbre.match(
       /(?:Observaciones|ORIGINAL|Patente\s*:|RUT\s*Transp\.:)([\s\S]{0,200})/i
     );
     if (zonaChoferMatch) {
-      const candidatos = [...zonaChoferMatch[1].matchAll(/[A-Z]{2,4}\s*[A-Z0-9]{2,4}/gi)]
-        .map((m) => limpiarPatente(m[0]))
+      const candidatos = [...zonaChoferMatch[1].matchAll(new RegExp(`\\b(${patronPatente})\\b`, 'gi'))]
+        .map((m) => limpiarPatente(m[1]))
         .filter((p) => esPatenteChilena(p));
 
       if (!patenteCamion && candidatos[0]) patenteCamion = candidatos[0];
@@ -151,10 +150,9 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     }
   }
 
-  // Respaldo por etiqueta explícita
   if (!patenteCamion) {
     const camionMatch = sinTimbre.match(
-      /\bPatente(?:\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\s*:?\s*([A-Z]{2,4}\s*[A-Z0-9]{2,4})/i
+      new RegExp(`\\bPatente(?:\\s+(?:Cami[oó]n|Veh[ií]culo|Tracto))?\\s*:?\\s*(${patronPatente})`, 'i')
     );
     if (camionMatch) {
       const pCam = limpiarPatente(camionMatch[1]);
@@ -164,7 +162,7 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
 
   if (!patenteCarro) {
     const carroMatch = sinTimbre.match(
-      /\bPatente\s+(?:Carro|Semi[\s-]?remolque|Rampla|Acoplado)\s*:?\s*([A-Z]{2,4}\s*[A-Z0-9]{2,4})/i
+      new RegExp(`\\bPatente\\s+(?:Carro|Semi[\\s-]?remolque|Rampla|Acoplado)\\s*:?\\s*(${patronPatente})`, 'i')
     );
     if (carroMatch) {
       const pCar = limpiarPatente(carroMatch[1]);
@@ -172,19 +170,19 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
     }
   }
 
-  // 6. Nombre del chofer
+  // 6. Nombre del chofer (prioriza el bloque junto a ORIGINAL / RUT / Patente: RUT Transp.)
   let nombreChofer = '';
-  const choferBloqueMatch = sinTimbre.match(
-    /(?:\bORIGINAL\b\s+)?([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4}(?:\s*\([^)]+\))?)\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+Patente:\s*RUT\s*Transp\.:/i
+  const choferJuntoOriginalMatch = sinTimbre.match(
+    /\bORIGINAL\s+([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/i
   );
-  if (choferBloqueMatch) {
-    nombreChofer = limpiarNombreChofer(choferBloqueMatch[1]);
+  if (choferJuntoOriginalMatch) {
+    nombreChofer = limpiarNombreChofer(choferJuntoOriginalMatch[1]);
   } else {
-    const choferAntesRutMatch = sinTimbre.match(
-      /\b([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+(?:Patente:|ORIGINAL)/i
+    const choferPatenteTranspMatch = sinTimbre.match(
+      /([A-ZÁÉÍÓÚÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ]{2,}){1,4})\s+\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\s+Patente:\s*RUT\s*Transp\.:/i
     );
-    if (choferAntesRutMatch) {
-      nombreChofer = limpiarNombreChofer(choferAntesRutMatch[1]);
+    if (choferPatenteTranspMatch) {
+      nombreChofer = limpiarNombreChofer(choferPatenteTranspMatch[1]);
     }
   }
 
@@ -195,38 +193,23 @@ function parseGuiaText(rawText: string, fileName = ''): GuiaChequeoData {
   const destinosConocidos =
     'LOS ANGELES|PORT HUENEME|NEW YORK|HONG KONG|PHILADELPHIA|ROTTERDAM|SHANGHAI|BUSAN|TOKYO|SAN ANTONIO|VALPARAISO|MIAMI|HOUSTON|SAVANNAH|OAKLAND|LONG BEACH';
 
-  const bloqueExportMatch = sinTimbre.match(
-    new RegExp(
-      `LOS PRECIOS SON REFERENCIALES\\s+[\\d.,]+\\s+[\\d.,]+\\s+[A-Z0-9ÁÉÍÓÚÑ\\s.&-]+?\\s+(${destinosConocidos})\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)\\s+(?=[A-Z]{4}\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b)`,
-      'i'
-    )
-  );
-
-  if (bloqueExportMatch) {
-    destino = limpiarDestino(bloqueExportMatch[1]);
-    companiaTransporte = limpiarCompaniaTransporte(bloqueExportMatch[2]);
+  const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
+  if (destinoMatch) {
+    destino = limpiarDestino(destinoMatch[1].toUpperCase());
   }
 
-  if (!destino) {
-    const destinoMatch = sinTimbre.match(new RegExp(`\\b(${destinosConocidos})\\b`, 'i'));
-    if (destinoMatch) {
-      destino = destinoMatch[1].toUpperCase();
-    }
-  }
-
-  if (!companiaTransporte && destino) {
-    const despuesDestinoMatch = sinTimbre.match(
+  if (destino) {
+    const naveMatch = sinTimbre.match(
       new RegExp(
-        `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b))`,
+        `\\b${destino}\\b\\s+([A-Z0-9ÁÉÍÓÚÑ][A-Z0-9ÁÉÍÓÚÑ\\s\\-/.]{1,35}?)(?=\\s+(?:[A-Z]{4}\\s*\\d{6,7}(?:-\\d)?\\b|\\d{3}-\\d{7,8}\\b|\\bML-[A-Z0-9-]+\\b|\\b\\d{6,}\\b))`,
         'i'
       )
     );
-    if (despuesDestinoMatch) {
-      companiaTransporte = limpiarCompaniaTransporte(despuesDestinoMatch[1]);
+    if (naveMatch) {
+      companiaTransporte = limpiarCompaniaTransporte(naveMatch[1]);
     }
   }
 
-  // Evita duplicar el nombre del chofer en compañía de transporte
   if (
     companiaTransporte &&
     nombreChofer &&
