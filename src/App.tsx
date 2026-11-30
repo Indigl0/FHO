@@ -16,6 +16,28 @@ import { ChequeoPrecargaView } from './components/ChequeoPrecargaView';
 const SAG_OPERATOR_EMAILS: string[] = ['mpineda@higueraoriente.cl', 'jgonzalez@higueraoriente.cl'];
 const CALCULATOR_ONLY_EMAILS: string[] = ['fho@gmail.com'];
 
+function dateToTimestamp(dateStr?: string): number {
+  if (!dateStr) return Number.MAX_SAFE_INTEGER;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return new Date(Number(year), Number(month) - 1, Number(day)).getTime();
+  }
+  const dmyMatch = /^(\d{2})-(\d{2})-(\d{4})$/.exec(dateStr.trim());
+  if (dmyMatch) {
+    const [, day, month, year] = dmyMatch;
+    return new Date(Number(year), Number(month) - 1, Number(day)).getTime();
+  }
+  const parsed = new Date(dateStr).getTime();
+  return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
+}
+
+function compareRecordsByDate(a: ProcessRecord, b: ProcessRecord): number {
+  const recepDiff = dateToTimestamp(a.fechaRecepcion) - dateToTimestamp(b.fechaRecepcion);
+  if (recepDiff !== 0) return recepDiff;
+  return dateToTimestamp(a.fechaProduccion) - dateToTimestamp(b.fechaProduccion);
+}
+
 export function App() {
   const [view, setView] = useState<ViewKey | 'calculadora' | 'chequeo'>('consolidado');
   const [records, setRecords] = useState<ProcessRecord[]>([]);
@@ -128,6 +150,7 @@ export function App() {
         ajustarDiferencia: r.ajustar_diferencia || '',
       }));
 
+      formatted.sort(compareRecordsByDate);
       setRecords(formatted);
     } catch (err) {
       console.error('Error al cargar registros:', err);
