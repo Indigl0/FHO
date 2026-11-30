@@ -39,45 +39,81 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</label>
+      <label className="text-xs font-semibold uppercase tracking-wide text-gray-600">{label}</label>
       {children}
-      {hint && <span className="text-[11px] text-gray-400">{hint}</span>}
+      {hint && <span className="text-[11px] text-gray-500">{hint}</span>}
     </div>
   );
 }
 
 const inputCls =
-  'w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
+  'w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 
 const inputCalcCls =
-  'w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm font-semibold text-gray-700 bg-gray-50 outline-none';
+  'w-full rounded-lg border border-gray-200 px-3.5 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100/80 outline-none';
+
+interface SectionTheme {
+  container: string;
+  headerAccent: string;
+  title: string;
+  subtitle: string;
+}
 
 function SectionCard({
   title,
   subtitle,
-  color,
+  theme,
   icon,
   children,
 }: {
   title: string;
   subtitle?: string;
-  color: string;
+  theme: SectionTheme;
   icon?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className={`rounded-xl border-2 ${color} p-5`}>
-      <div className="mb-4 flex items-center gap-2">
+    <section className={`rounded-xl border-2 p-5 shadow-xs ${theme.container}`}>
+      <div className={`mb-4 flex items-center gap-2.5 pl-3 ${theme.headerAccent}`}>
         {icon && <span className="text-lg">{icon}</span>}
         <div>
-          <h3 className="text-sm font-bold uppercase tracking-wide">{title}</h3>
-          {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+          <h3 className={`text-sm font-extrabold uppercase tracking-wide ${theme.title}`}>
+            {title}
+          </h3>
+          {subtitle && <p className={`text-xs ${theme.subtitle}`}>{subtitle}</p>}
         </div>
       </div>
       {children}
     </section>
   );
 }
+
+const SECTION_THEMES: Record<'recepcion' | 'kilos' | 'cajas' | 'totales', SectionTheme> = {
+  recepcion: {
+    container: 'border-blue-300 bg-blue-50/80',
+    headerAccent: 'border-l-4 border-blue-600',
+    title: 'text-blue-950',
+    subtitle: 'text-blue-800/80',
+  },
+  kilos: {
+    container: 'border-cyan-300 bg-cyan-50/80',
+    headerAccent: 'border-l-4 border-cyan-600',
+    title: 'text-cyan-950',
+    subtitle: 'text-cyan-800/80',
+  },
+  cajas: {
+    container: 'border-amber-300 bg-amber-50/80',
+    headerAccent: 'border-l-4 border-amber-500',
+    title: 'text-amber-950',
+    subtitle: 'text-amber-800/80',
+  },
+  totales: {
+    container: 'border-emerald-300 bg-emerald-50/80',
+    headerAccent: 'border-l-4 border-emerald-600',
+    title: 'text-emerald-950',
+    subtitle: 'text-emerald-800/80',
+  },
+};
 
 export default function RecordForm({ record, onSave, onClose, variedades }: Props) {
   const today = new Date().toISOString().split('T')[0];
@@ -174,7 +210,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
           <SectionCard
             title="Datos de Recepción y Producción"
             subtitle="Información general del proceso"
-            color="border-blue-100 bg-blue-50/40"
+            theme={SECTION_THEMES.recepcion}
           >
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
               <Field label="Mes Producción">
@@ -201,7 +237,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   ))}
                 </select>
               </Field>
-              
+
               {/* CAMPO PRODUCTOR CAMBIADO A TEXTO LIBRE CON DATALIST */}
               <Field label="Productor" hint="Escribe libremente o selecciona">
                 <input
@@ -287,7 +323,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
           <SectionCard
             title="Control de Kilos"
             subtitle="Ingreso y cálculo de pesos del proceso"
-            color="border-cyan-100 bg-cyan-50/40"
+            theme={SECTION_THEMES.kilos}
           >
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
               <Field label="Recepción (Kg)">
@@ -350,14 +386,14 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
           <SectionCard
             title="Formato de Embalaje en Cajas"
             subtitle="Cantidad de cajas por formato activo"
-            color="border-amber-100 bg-amber-50/40"
+            theme={SECTION_THEMES.cajas}
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {BOX_FORMATS.map((b) => (
-                <div key={b.id} className="rounded-lg border border-amber-200/60 bg-white p-4">
+                <div key={b.id} className="rounded-lg border border-amber-300/80 bg-white p-4">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-sm font-bold text-gray-800">{b.label}</span>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                    <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-xs font-bold text-amber-900">
                       × {b.factor}
                     </span>
                   </div>
@@ -379,7 +415,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
           <SectionCard
             title="Totales y Porcentajes Automáticos"
             subtitle="Cálculos derivados del proceso"
-            color="border-green-100 bg-green-50/40"
+            theme={SECTION_THEMES.totales}
           >
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
               <Field label="Embalado (Kg)" hint="Auto: Σ cajas × factor">
@@ -387,7 +423,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   type="number"
                   step="0.001"
                   disabled
-                  className={`${inputCalcCls} bg-blue-50 text-blue-800`}
+                  className={`${inputCalcCls} bg-blue-100/80 text-blue-900`}
                   value={round3(computed.embaladoKg)}
                 />
               </Field>
@@ -396,7 +432,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   type="number"
                   step="0.001"
                   disabled
-                  className={`${inputCalcCls} bg-orange-50 text-orange-800`}
+                  className={`${inputCalcCls} bg-orange-100/80 text-orange-900`}
                   value={round3(computed.deshidrataKg)}
                 />
               </Field>
@@ -426,7 +462,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                     type="button"
                     onClick={applySuggestedMerma}
                     title="Calcular merma sugerida (1.5%)"
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-gray-300 px-3 text-xs font-medium text-gray-500 transition hover:bg-gray-100"
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 text-xs font-medium text-gray-600 transition hover:bg-gray-100"
                   >
                     <Calculator className="h-4 w-4" />
                     1.5%
@@ -448,7 +484,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
             </div>
 
             {/* Divider */}
-            <div className="my-5 border-t border-gray-200" />
+            <div className="my-5 border-t border-emerald-200" />
 
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
               <Field label="Nº Tarjas">
@@ -490,7 +526,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
           <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
             <div className="text-xs text-blue-800">
-              <p className="font-semibold mb-1">Fórmula de balance aplicada:</p>
+              <p className="mb-1 font-semibold">Fórmula de balance aplicada:</p>
               <p>Deshidratado (Kg) = Recepción (Kg) − [ Embalado (Kg) + Merma (Kg) ]</p>
               <p className="mt-1 text-blue-600">La merma sugerida corresponde al 1.5% del procesado.</p>
             </div>
