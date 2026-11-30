@@ -42,6 +42,28 @@ function formatDate(dateStr?: string): string {
   return dateStr;
 }
 
+function dateToTimestamp(dateStr?: string): number {
+  if (!dateStr) return Number.MAX_SAFE_INTEGER;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return new Date(Number(year), Number(month) - 1, Number(day)).getTime();
+  }
+  const dmyMatch = /^(\d{2})-(\d{2})-(\d{4})$/.exec(dateStr.trim());
+  if (dmyMatch) {
+    const [, day, month, year] = dmyMatch;
+    return new Date(Number(year), Number(month) - 1, Number(day)).getTime();
+  }
+  const parsed = new Date(dateStr).getTime();
+  return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
+}
+
+function compareRecordsByDate(a: ProcessRecord, b: ProcessRecord): number {
+  const recepDiff = dateToTimestamp(a.fechaRecepcion) - dateToTimestamp(b.fechaRecepcion);
+  if (recepDiff !== 0) return recepDiff;
+  return dateToTimestamp(a.fechaProduccion) - dateToTimestamp(b.fechaProduccion);
+}
+
 function getDeshidratadoKg(record: any, computed: ReturnType<typeof computeRecord>): number {
   if (computed && typeof computed.deshidrataKg === 'number' && !Number.isNaN(computed.deshidrataKg)) {
     return computed.deshidrataKg;
@@ -57,19 +79,22 @@ const tdNum = 'px-2 py-2 text-right text-gray-700 whitespace-nowrap tabular-nums
 export const ConsolidadoProcesosView: React.FC<Props> = ({ records }) => {
   const [search, setSearch] = useState('');
 
-  const filtered = records.filter((r) => {
-    const s = search.toLowerCase();
-    return (
-      r.mesProduccion.toLowerCase().includes(s) ||
-      r.mesRecepcion.toLowerCase().includes(s) ||
-      r.productor.toLowerCase().includes(s) ||
-      r.variedad.toLowerCase().includes(s) ||
-      r.semana.toLowerCase().includes(s) ||
-      String(r.nProceso).includes(s) ||
-      String(r.guiaRecepcion || '').toLowerCase().includes(s) ||
-      String(r.observaciones || '').toLowerCase().includes(s)
-    );
-  });
+  const filtered = records
+    .filter((r) => {
+      const s = search.toLowerCase();
+      return (
+        r.mesProduccion.toLowerCase().includes(s) ||
+        r.mesRecepcion.toLowerCase().includes(s) ||
+        r.productor.toLowerCase().includes(s) ||
+        r.variedad.toLowerCase().includes(s) ||
+        r.semana.toLowerCase().includes(s) ||
+        String(r.nProceso).includes(s) ||
+        String(r.guiaRecepcion || '').toLowerCase().includes(s) ||
+        String(r.observaciones || '').toLowerCase().includes(s)
+      );
+    })
+    .slice()
+    .sort(compareRecordsByDate);
 
   const exportExcelPro = () => {
     const htmlTable = `
