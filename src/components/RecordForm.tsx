@@ -177,7 +177,15 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
     setData((d) => ({ ...d, cajas: { ...d.cajas, [id]: val } }));
 
   const applySuggestedMerma = () => {
-    set('mermaKg', suggestedMerma(data.procesadoKg));
+    const base =
+      num(data.procesadoKg) > 0
+        ? num(data.procesadoKg)
+        : num(data.frutaProcesoKg) > 0
+          ? num(data.frutaProcesoKg)
+          : computed.embaladoKg;
+
+    const sugerida = suggestedMerma(base);
+    set('mermaKg', sugerida > 0 ? sugerida : 1.5);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
