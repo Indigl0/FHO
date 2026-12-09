@@ -28,7 +28,14 @@ export function computeRecord(r: ProcessRecord): ComputedRecord {
   const deshidrataKg = round3(recepcionKg - apartadoKg - (embaladoKg + mermaKg));
   const frutaIqfKg = num(r.frutaIqfKg);
 
-  const pctExportacion = procesadoKg > 0 ? embaladoKg / procesadoKg : 0;
+  const baseExportacion =
+    procesadoKg > 0
+      ? procesadoKg
+      : frutaProcesoKg > 0
+        ? frutaProcesoKg
+        : Math.max(0, recepcionKg - apartadoKg);
+
+  const pctExportacion = baseExportacion > 0 ? embaladoKg / baseExportacion : 0;
   const pctDeshidra = procesadoKg > 0 ? deshidrataKg / procesadoKg : 0;
   const pctIqf = procesadoKg > 0 ? frutaIqfKg / procesadoKg : 0;
   const pctMerma = procesadoKg > 0 ? mermaKg / procesadoKg : 0;
@@ -78,7 +85,7 @@ export function getBoxCountByWeight(r: ProcessRecord | any, targetWeight: number
     return num(r.cajasBulk3 ?? r.cajasBulk30 ?? r.cajas30 ?? r.bulk3 ?? 0);
   }
   if (targetWeight === 3.6) {
-    return num(r.cajasBulk36 ?? r.cajas36 ?? r.bulk36 ?? 0);
+    return num(r.cajasBulk36 ?? r.cajasBulk36 ?? r.cajas36 ?? r.bulk36 ?? 0);
   }
 
   return 0;
