@@ -163,6 +163,8 @@ export const GranelFhoView: React.FC<Props> = ({ records, userRole, onRefresh })
     downloadFile(JSON.stringify(records, null, 2), 'granel-fho.json', 'application/json');
   };
 
+  const colSpanCount = userRole === 'admin' ? 18 : 17;
+
   return (
     <div className="space-y-4 w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -213,13 +215,13 @@ export const GranelFhoView: React.FC<Props> = ({ records, userRole, onRefresh })
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b-2 border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 text-left">
+              <th className={thCls}>Productor</th>
               <th className={thCls}>
                 <button onClick={() => toggleSort('mes')} className="flex items-center gap-1 hover:text-gray-900">
                   Mes P. <ArrowUpDown className="h-3 w-3" />
                 </button>
               </th>
-              <th className={thCls}>Prod.</th>
-              <th className={thCls}>Sem.</th>
+              <th className={thCls}>Semana</th>
               <th className={thCls}>
                 <button onClick={() => toggleSort('fecha')} className="flex items-center gap-1 hover:text-gray-900">
                   F. Recep. <ArrowUpDown className="h-3 w-3" />
@@ -231,24 +233,24 @@ export const GranelFhoView: React.FC<Props> = ({ records, userRole, onRefresh })
                 </button>
               </th>
               <th className={`${thCls} text-blue-900 bg-blue-100`}>N° Guía</th>
-              <th className={`${thCls} text-right`}>Recep. (Kg)</th>
+              <th className={`${thCls} text-right`}>Recep. kg</th>
+              <th className={thCls}>Variedad</th>
+              <th className={`${thCls} text-right`}>Procesado</th>
+              <th className={`${thCls} text-right text-emerald-900 bg-emerald-100`}>Embalado kg</th>
+              <th className={`${thCls} text-right text-rose-900 bg-rose-100`}>Merma kg</th>
+              <th className={`${thCls} text-right text-amber-900 bg-amber-100`}>Deshidratado kg</th>
               <th className={`${thCls} text-right`}>Rech. (Kg)</th>
               <th className={`${thCls} text-right`}>Fruta Proc.</th>
-              <th className={`${thCls} text-right`}>Procesado</th>
               <th className={`${thCls} text-right`}>Stock</th>
-              <th className={`${thCls} text-right text-emerald-900 bg-emerald-100`}>Embalado</th>
-              <th className={`${thCls} text-right text-amber-900 bg-amber-100`}>Deshid.</th>
               <th className={`${thCls} text-right`}>IQF</th>
-              <th className={`${thCls} text-right`}>Merma</th>
-              <th className={`${thCls} text-right`}>% Exp.</th>
-              <th className={thCls}>Variedad</th>
+              <th className={`${thCls} text-right`}>% Exportación</th>
               {userRole === 'admin' && <th className={`${thCls} text-center`}>Acc.</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={userRole === 'admin' ? 18 : 17} className="py-12 text-center text-gray-400">
+                <td colSpan={colSpanCount} className="py-12 text-center text-gray-400">
                   No hay registros disponibles en la nube.
                 </td>
               </tr>
@@ -257,23 +259,23 @@ export const GranelFhoView: React.FC<Props> = ({ records, userRole, onRefresh })
                 const c = computeRecord(r);
                 return (
                   <tr key={r.id} className={`border-b border-gray-100 hover:bg-blue-50/30 ${idx % 2 === 1 ? 'bg-gray-50/30' : ''}`}>
-                    <td className={`${tdCls} font-medium text-gray-800`}>{r.mesProduccion}</td>
-                    <td className={tdCls}>{r.productor}</td>
+                    <td className={`${tdCls} font-medium text-gray-800`}>{r.productor}</td>
+                    <td className={tdCls}>{r.mesProduccion}</td>
                     <td className={`${tdCls} font-semibold text-center`}>{r.semana}</td>
                     <td className={tdCls}>{r.fechaRecepcion}</td>
                     <td className={tdCls}>{r.nProceso}</td>
                     <td className={`${tdCls} font-bold text-blue-900 bg-blue-50/50`}>{r.guiaRecepcion || '—'}</td>
                     <td className={tdNum}>{fmtKg(num(r.recepcionKg))}</td>
+                    <td className={`${tdCls} font-bold text-gray-800`}>{r.variedad}</td>
+                    <td className={tdNum}>{fmtKg(num(r.procesadoKg))}</td>
+                    <td className={`${tdCalc} text-emerald-800 bg-emerald-50/30`}>{fmtKg(c.embaladoKg)}</td>
+                    <td className={`${tdCalc} text-rose-800 bg-rose-50/30`}>{fmtKg(num(r.mermaKg))}</td>
+                    <td className={`${tdCalc} text-amber-800 bg-amber-50/30`}>{fmtKg(c.deshidrataKg)}</td>
                     <td className={tdNum}>{fmtKg(num(r.rechazoQcKg))}</td>
                     <td className={tdNum}>{fmtKg(c.frutaProcesoKg)}</td>
-                    <td className={tdNum}>{fmtKg(num(r.procesadoKg))}</td>
                     <td className={tdNum}>{fmtKg(c.stockKg)}</td>
-                    <td className={`${tdCalc} text-emerald-800 bg-emerald-50/30`}>{fmtKg(c.embaladoKg)}</td>
-                    <td className={`${tdCalc} text-amber-800 bg-amber-50/30`}>{fmtKg(c.deshidrataKg)}</td>
                     <td className={tdNum}>{fmtKg(num(r.frutaIqfKg))}</td>
-                    <td className={tdNum}>{fmtKg(num(r.mermaKg))}</td>
                     <td className={`${tdNum} text-gray-500`}>{fmtPct(c.pctExportacion)}</td>
-                    <td className={`${tdCls} font-medium`}>{r.variedad}</td>
                     {userRole === 'admin' && (
                       <td className="px-2.5 py-2 text-center">
                         <div className="flex items-center justify-center gap-1">
