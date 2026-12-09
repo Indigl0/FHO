@@ -327,7 +327,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
             subtitle="Ingreso y cálculo de pesos del proceso"
             theme={SECTION_THEMES.kilos}
           >
-            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
               <Field label="Recepción (Kg)">
                 <input
                   type="number"
@@ -350,7 +350,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   }
                 />
               </Field>
-              <Field label="Apartado / Traspaso (Kg)" hint="Sin pasar por rechazo">
+              <Field label="Apartado (Kg)">
                 <input
                   type="number"
                   step="0.001"
@@ -361,11 +361,11 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   }
                 />
               </Field>
-              <Field label="Destino Apartado" hint="Ej: Proceso en línea">
+              <Field label="Destino Apartado">
                 <input
                   type="text"
                   className={inputCls}
-                  placeholder="Ej: Proceso en línea"
+                  placeholder="Proceso en línea"
                   value={data.destinoApartado}
                   onChange={(e) => set('destinoApartado', e.target.value)}
                 />
