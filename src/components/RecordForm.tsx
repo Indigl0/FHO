@@ -134,6 +134,8 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
       variedad: '',
       recepcionKg: '',
       rechazoQcKg: '',
+      apartadoKg: '',
+      destinoApartado: '',
       frutaProcesoKg: '',
       procesadoKg: '',
       cajas: Object.fromEntries(BOX_FORMATS.map((b) => [b.id, ''])),
@@ -147,13 +149,13 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
     }
   );
 
-  // Automatizar cálculo de fruta a proceso y semana al cambiar fechas
+  // Automatizar cálculo de fruta a proceso descontando rechazo y apartado
   useEffect(() => {
-    if (data.recepcionKg !== '' || data.rechazoQcKg !== '') {
-      const val = num(data.recepcionKg) - num(data.rechazoQcKg);
+    if (data.recepcionKg !== '' || data.rechazoQcKg !== '' || data.apartadoKg !== '') {
+      const val = num(data.recepcionKg) - num(data.rechazoQcKg) - num(data.apartadoKg);
       setData((d) => ({ ...d, frutaProcesoKg: Math.round(val * 1000) / 1000 }));
     }
-  }, [data.recepcionKg, data.rechazoQcKg]);
+  }, [data.recepcionKg, data.rechazoQcKg, data.apartadoKg]);
 
   const handleDateChange = (field: 'fechaProduccion' | 'fechaRecepcion', val: string) => {
     setData((d) => {
@@ -348,7 +350,27 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   }
                 />
               </Field>
-              <Field label="Fruta a proceso (Kg)" hint="Auto: Recepción − Rechazo">
+              <Field label="Apartado / Traspaso (Kg)" hint="Sin pasar por rechazo">
+                <input
+                  type="number"
+                  step="0.001"
+                  className={inputCls}
+                  value={data.apartadoKg}
+                  onChange={(e) =>
+                    set('apartadoKg', e.target.value === '' ? '' : Number(e.target.value))
+                  }
+                />
+              </Field>
+              <Field label="Destino Apartado" hint="Ej: Proceso en línea">
+                <input
+                  type="text"
+                  className={inputCls}
+                  placeholder="Ej: Proceso en línea"
+                  value={data.destinoApartado}
+                  onChange={(e) => set('destinoApartado', e.target.value)}
+                />
+              </Field>
+              <Field label="Fruta a proceso (Kg)" hint="Auto: Recepción − Rechazo − Apartado">
                 <input
                   type="number"
                   step="0.001"
@@ -427,7 +449,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
                   value={round3(computed.embaladoKg)}
                 />
               </Field>
-              <Field label="Deshidrata. (Kg)" hint="Auto: Recepción − (Embalado + Merma)">
+              <Field label="Deshidrata. (Kg)" hint="Auto: Recepción − Apartado − (Embalado + Merma)">
                 <input
                   type="number"
                   step="0.001"
@@ -527,7 +549,7 @@ export default function RecordForm({ record, onSave, onClose, variedades }: Prop
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
             <div className="text-xs text-blue-800">
               <p className="mb-1 font-semibold">Fórmula de balance aplicada:</p>
-              <p>Deshidratado (Kg) = Recepción (Kg) − [ Embalado (Kg) + Merma (Kg) ]</p>
+              <p>Deshidratado (Kg) = Recepción (Kg) − Apartado (Kg) − [ Embalado (Kg) + Merma (Kg) ]</p>
               <p className="mt-1 text-blue-600">La merma sugerida corresponde al 1.5% del procesado.</p>
             </div>
           </div>

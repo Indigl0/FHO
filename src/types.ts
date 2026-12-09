@@ -20,6 +20,8 @@ export interface ProcessRecord {
   // Control de kilos
   recepcionKg: number | '';
   rechazoQcKg: number | '';
+  apartadoKg: number | '';
+  destinoApartado: string;
   frutaProcesoKg: number | '';
   procesadoKg: number | '';
   // Cajas: formatoId -> cantidad (soporta indexación flexible para compatibilidad)

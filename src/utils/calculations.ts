@@ -9,6 +9,7 @@ export const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 export function computeRecord(r: ProcessRecord): ComputedRecord {
   const recepcionKg = num(r.recepcionKg);
+  const apartadoKg = num(r.apartadoKg);
   const frutaProcesoKg = num(r.frutaProcesoKg);
   const procesadoKg = num(r.procesadoKg);
   const stockKg = round3(frutaProcesoKg - procesadoKg);
@@ -24,7 +25,7 @@ export function computeRecord(r: ProcessRecord): ComputedRecord {
   embaladoKg = round3(embaladoKg);
 
   const mermaKg = num(r.mermaKg);
-  const deshidrataKg = round3(recepcionKg - (embaladoKg + mermaKg));
+  const deshidrataKg = round3(recepcionKg - apartadoKg - (embaladoKg + mermaKg));
   const frutaIqfKg = num(r.frutaIqfKg);
 
   const pctExportacion = procesadoKg > 0 ? embaladoKg / procesadoKg : 0;
@@ -100,6 +101,8 @@ export function emptyRecord(): ProcessRecord {
     variedad: '',
     recepcionKg: '',
     rechazoQcKg: '',
+    apartadoKg: '',
+    destinoApartado: '',
     frutaProcesoKg: '',
     procesadoKg: '',
     cajas,
